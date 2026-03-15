@@ -20,9 +20,14 @@ const weekProgressElement = document.getElementById("week-progress");
 const streakCountElement = document.getElementById("streak-count");
 const weekTrackerElement = document.getElementById("week-tracker");
 const todayDateElement = document.getElementById("today-date");
+const awardShelfElement = document.getElementById("award-shelf");
 const todayCharactersElement = document.getElementById("today-characters");
 const practiceGridElement = document.getElementById("practice-grid");
 const practiceCardTemplate = document.getElementById("practice-card-template");
+const awardBurstElement = document.getElementById("award-burst");
+const closeAwardBurstButton = document.getElementById("close-award-burst");
+
+const STREAK_AWARD_ID = "streak7";
 
 let previewOffset = 0;
 let characterIndex = 0;
@@ -94,6 +99,8 @@ function getDefaultState() {
     weeklyPlans: {},
     completions: {},
     practiceLog: {},
+    awards: {},
+    seenAwardBursts: {},
     voiceEnabled: true,
   };
 }
@@ -118,6 +125,8 @@ function loadState() {
       weeklyPlans: typeof saved.weeklyPlans === "object" && saved.weeklyPlans ? saved.weeklyPlans : {},
       completions: typeof saved.completions === "object" && saved.completions ? saved.completions : {},
       practiceLog: typeof saved.practiceLog === "object" && saved.practiceLog ? saved.practiceLog : {},
+      awards: typeof saved.awards === "object" && saved.awards ? saved.awards : {},
+      seenAwardBursts: typeof saved.seenAwardBursts === "object" && saved.seenAwardBursts ? saved.seenAwardBursts : {},
       voiceEnabled: saved.voiceEnabled !== false,
     };
   } catch (error) {
@@ -359,13 +368,14 @@ function renderPracticeCards(characters) {
   const closeStrokesButton = fragment.querySelector(".close-strokes");
   const strokeDemoStage = fragment.querySelector(".stroke-demo-stage");
   const strokeDemoBlock = fragment.querySelector(".stroke-demo");
+  let guideHidden = false;
 
   indexElement.textContent = `第 ${safeIndex + 1} 个字 · 共 ${characters.length} 个`;
   guideElement.textContent = character;
 
   toggleGuideButton.addEventListener("click", () => {
-    const hidden = card.classList.toggle("hide-guide");
-    toggleGuideButton.textContent = hidden ? "看范字" : "藏范字";
+    guideHidden = card.classList.toggle("hide-guide");
+    toggleGuideButton.textContent = guideHidden ? "看范字" : "藏范字";
   });
 
   practiceGridElement.appendChild(fragment);
@@ -374,6 +384,9 @@ function renderPracticeCards(characters) {
     character,
     date: getPreviewDate(),
     index: safeIndex,
+    isGuideHidden() {
+      return guideHidden;
+    },
     onAutoComplete() {
       renderTodaySummary(characters);
       updateCompleteButton(getPreviewDate());
@@ -529,6 +542,55 @@ function getStreakMessage(streak) {
   return "";
 }
 
+function hasAward(awardId) {
+  return Boolean(appState.awards?.[awardId]);
+}
+
+function unlockAward(awardId, earnedAt = getDateInputValue(getToday())) {
+  if (hasAward(awardId)) {
+    return false;
+  }
+
+  appState.awards[awardId] = { earnedAt };
+  persistState();
+  return true;
+}
+
+function renderAwards() {
+  awardShelfElement.innerHTML = "";
+
+  if (!hasAward(STREAK_AWARD_ID)) {
+    return;
+  }
+
+  const chip = document.createElement("div");
+  const medal = document.createElement("span");
+  const label = document.createElement("span");
+
+  chip.className = "award-chip";
+  medal.className = "award-medal";
+  medal.setAttribute("aria-hidden", "true");
+  label.textContent = "七天奖章";
+
+  chip.append(medal, label);
+  awardShelfElement.appendChild(chip);
+}
+
+function showAwardBurstIfNeeded() {
+  if (!hasAward(STREAK_AWARD_ID) || appState.seenAwardBursts?.[STREAK_AWARD_ID]) {
+    awardBurstElement.classList.add("hidden");
+    return;
+  }
+
+  awardBurstElement.classList.remove("hidden");
+}
+
+function hideAwardBurst() {
+  awardBurstElement.classList.add("hidden");
+  appState.seenAwardBursts[STREAK_AWARD_ID] = true;
+  persistState();
+}
+
 function renderPlannerCaption() {
   const nextWeekStart = getNextWeekStart(getToday());
   plannerCaptionElement.textContent = `周日可以提前保存从 ${formatDisplayDate(nextWeekStart)} 开始这一周的字库。`;
@@ -561,6 +623,8 @@ function render() {
 
   renderPlannerCaption();
   renderVoiceToggle();
+  renderAwards();
+  showAwardBurstIfNeeded();
   fillWeeklyPlanner();
   renderTodaySummary(characters);
   renderPracticeCards(characters);
@@ -627,6 +691,8 @@ function createPracticeCanvas(canvas, options = {}) {
     window.setTimeout(() => {
       if (repetitions < REQUIRED_PRACTICE_REPS) {
         speakFeedback("真棒，再写一遍");
+      } else if (repetitions === REQUIRED_PRACTICE_REPS && typeof options.isGuideHidden === "function" && !options.isGuideHidden()) {
+        speakFeedback("真棒，试试藏起范字");
       } else {
         speakFeedback("真棒，再试一次也很好");
       }
@@ -860,10 +926,11 @@ function completeToday() {
 
   appState.completions[todayKey] = true;
   persistState();
-  render();
   const streak = calculateStreak();
+  const unlockedAward = streak >= 7 && unlockAward(STREAK_AWARD_ID, todayKey);
+  render();
   const streakMessage = getStreakMessage(streak);
-  speakFeedback(streakMessage || "今天完成啦");
+  speakFeedback(unlockedAward ? "七天奖章到手啦" : (streakMessage || "今天完成啦"));
 }
 
 function initialize() {
@@ -882,6 +949,7 @@ function initialize() {
 
   resetTodayButton.addEventListener("click", resetTodayPractice);
   completeTodayButton.addEventListener("click", completeToday);
+  closeAwardBurstButton.addEventListener("click", hideAwardBurst);
   voiceToggleButton.addEventListener("click", () => {
     appState.voiceEnabled = !appState.voiceEnabled;
     persistState();

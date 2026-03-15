@@ -126,6 +126,140 @@ textarea {
   line-height: 1.2;
 }
 
+.award-shelf {
+  min-height: 0;
+}
+
+.award-chip {
+  margin-top: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.48rem 0.8rem 0.48rem 0.55rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 246, 214, 0.96), rgba(255, 232, 178, 0.96));
+  border: 1px solid rgba(176, 121, 32, 0.24);
+  color: #7c5514;
+  box-shadow: 0 10px 22px rgba(176, 121, 32, 0.14);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.award-medal {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 35% 35%, rgba(255, 252, 244, 0.95), rgba(255, 209, 96, 0.95) 45%, rgba(212, 137, 25, 0.98));
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 248, 230, 0.6),
+    0 4px 10px rgba(180, 117, 18, 0.22);
+  position: relative;
+}
+
+.award-medal::before,
+.award-medal::after {
+  content: "";
+  position: absolute;
+  top: -0.45rem;
+  width: 0.42rem;
+  height: 0.62rem;
+  border-radius: 0.2rem;
+}
+
+.award-medal::before {
+  left: 0.28rem;
+  background: linear-gradient(180deg, #d46a4e, #a43e2e);
+}
+
+.award-medal::after {
+  right: 0.28rem;
+  background: linear-gradient(180deg, #5f8dd7, #315ca8);
+}
+
+.award-burst {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(47, 36, 27, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.award-burst.hidden {
+  display: none;
+}
+
+.award-burst-card {
+  width: min(20rem, 100%);
+  padding: 1.25rem 1.1rem 1rem;
+  border-radius: 28px;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 238, 0.98), rgba(255, 238, 208, 0.98));
+  border: 1px solid rgba(176, 121, 32, 0.22);
+  box-shadow: 0 28px 60px rgba(74, 46, 23, 0.18);
+  text-align: center;
+  animation: award-pop 560ms cubic-bezier(.2, .9, .2, 1.1);
+}
+
+.award-burst-card .award-medal {
+  width: 3.4rem;
+  height: 3.4rem;
+  margin: 0 auto 0.8rem;
+}
+
+.award-burst-card .award-medal::before,
+.award-burst-card .award-medal::after {
+  top: -0.85rem;
+  width: 0.8rem;
+  height: 1.1rem;
+}
+
+.award-burst-card .award-medal::before {
+  left: 0.72rem;
+}
+
+.award-burst-card .award-medal::after {
+  right: 0.72rem;
+}
+
+.award-burst-title {
+  margin: 0;
+  font-family: "Noto Serif SC", serif;
+  font-size: 1.5rem;
+  color: #7a4b0b;
+}
+
+.award-burst-text {
+  margin: 0.45rem 0 0;
+  color: #7a6656;
+  font-size: 0.98rem;
+}
+
+.award-burst-button {
+  margin-top: 0.9rem;
+  min-width: 7rem;
+}
+
+@keyframes award-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.82) rotate(-8deg);
+  }
+
+  70% {
+    opacity: 1;
+    transform: translateY(-0.2rem) scale(1.04) rotate(2deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0);
+  }
+}
+
 .today-characters {
   margin-top: 0.5rem;
   display: grid;

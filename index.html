@@ -35,6 +35,7 @@
             </svg>
           </button>
         </div>
+        <div id="award-shelf" class="award-shelf" aria-live="polite"></div>
         <div id="today-characters" class="today-characters" aria-live="polite"></div>
         <button id="complete-today" class="button button-secondary today-checkin-button" type="button">打卡</button>
       </div>
@@ -126,6 +127,15 @@
         </details>
       </aside>
     </main>
+  </div>
+
+  <div id="award-burst" class="award-burst hidden" aria-live="polite">
+    <div class="award-burst-card">
+      <div class="award-medal" aria-hidden="true"></div>
+      <p class="award-burst-title">七天奖章</p>
+      <p class="award-burst-text">连着练了 7 天，真棒。</p>
+      <button id="close-award-burst" class="button button-secondary award-burst-button" type="button">收下</button>
+    </div>
   </div>
 
   <template id="practice-card-template">
