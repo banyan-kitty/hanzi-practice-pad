@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>每日汉字练习</title>
+  <meta name="theme-color" content="#f4efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">HanZi Practice Pad</p>
+        <h1>每天练 2 到 3 个字，打开平板就能直接写。</h1>
+        <p class="hero-text">
+          先把要练的汉字放进字库，系统会按日期自动轮换出今天的内容。每个字都有独立手写板，支持手指和触控笔。
+        </p>
+      </div>
+      <div class="hero-card">
+        <div class="hero-meta">
+          <p id="today-date" class="hero-date"></p>
+          <button id="voice-toggle" class="button button-secondary voice-toggle" type="button" aria-label="关声音" title="关声音">
+            <svg class="voice-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M5 14h3.6L13 17.5v-11L8.6 10H5z"></path>
+              <path class="voice-wave" d="M15.2 10c1 .8 1.5 1.5 1.5 2s-.5 1.2-1.5 2"></path>
+              <path class="voice-wave" d="M17.7 7.8c1.8 1.4 2.7 2.8 2.7 4.2s-.9 2.8-2.7 4.2"></path>
+              <path class="voice-off" d="M15.2 8.4 20 15.6"></path>
+            </svg>
+          </button>
+        </div>
+        <div id="today-characters" class="today-characters" aria-live="polite"></div>
+        <button id="complete-today" class="button button-secondary today-checkin-button" type="button">打卡</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="practice-panel">
+        <div class="practice-stage">
+          <div id="practice-grid" class="practice-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <aside class="control-panel">
+        <details class="settings-drawer" open>
+          <summary class="settings-summary">设置与计划</summary>
+        <section class="panel-block">
+          <p class="panel-label">练习设置</p>
+          <label class="field" for="character-pool">
+            <span>字库</span>
+            <textarea
+              id="character-pool"
+              rows="6"
+              placeholder="例如：春夏秋冬天地人山水日月"
+            ></textarea>
+          </label>
+
+          <label class="field" for="daily-count">
+            <span>每天练几个字</span>
+            <select id="daily-count">
+              <option value="2">2 个字</option>
+              <option value="3" selected>3 个字</option>
+            </select>
+          </label>
+
+          <label class="field" for="start-date">
+            <span>轮换起始日</span>
+            <input id="start-date" type="date">
+          </label>
+
+          <div class="button-row">
+            <button id="save-settings" class="button" type="button">保存设置</button>
+            <button id="next-day" class="button button-secondary" type="button">预览下一天</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <p class="panel-label">下周计划</p>
+          <p id="planner-caption" class="helper-text"></p>
+          <label class="field" for="weekly-pool">
+            <span>下周要练的字</span>
+            <textarea
+              id="weekly-pool"
+              rows="5"
+              placeholder="周日提前录入下周字库，例如：好学坚持认真安静明亮"
+            ></textarea>
+          </label>
+          <div class="button-row">
+            <button id="save-next-week" class="button" type="button">保存下周计划</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <p class="panel-label">本周监督</p>
+          <div class="stats-grid">
+            <div class="stat-chip">
+              <span>本周完成</span>
+              <strong id="week-progress">0 / 7</strong>
+            </div>
+            <div class="stat-chip">
+              <span>连续天数</span>
+              <strong id="streak-count">0 天</strong>
+            </div>
+          </div>
+          <div id="week-tracker" class="week-tracker" aria-live="polite"></div>
+        </section>
+
+        <section class="panel-block panel-note">
+          <p class="panel-label">使用建议</p>
+          <ul class="tips">
+            <li>平板上可以直接用手指或触控笔书写。</li>
+            <li>每个字默认显示淡色范字，可一键隐藏。</li>
+            <li>如果字库很多，系统会按日期自动循环，不需要每天手动挑字。</li>
+          </ul>
+          <div class="button-row note-actions">
+            <button id="reset-today" class="button button-secondary reset-button" type="button">清今天</button>
+          </div>
+        </section>
+        </details>
+      </aside>
+    </main>
+  </div>
+
+  <template id="practice-card-template">
+    <article class="practice-card">
+      <div class="card-header">
+        <p class="card-index"></p>
+        <div class="stroke-toggle-actions">
+          <button class="button button-secondary play-strokes" type="button">看笔顺</button>
+          <button class="button button-secondary replay-strokes hidden-action" type="button">重播</button>
+          <button class="button button-secondary close-strokes hidden-action" type="button">收起</button>
+        </div>
+      </div>
+
+      <div class="stroke-demo">
+        <div class="stroke-demo-copy">
+          <p class="panel-label">笔顺示范</p>
+        </div>
+        <div class="stroke-demo-stage hidden">
+          <div class="stroke-demo-canvas"></div>
+        </div>
+      </div>
+
+      <div class="canvas-stage">
+        <div class="canvas-frame">
+          <button class="button button-secondary arrow-button stage-arrow stage-arrow-left card-previous-character" type="button" aria-label="上一个字">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M15 6 9 12l6 6"></path>
+            </svg>
+          </button>
+          <div class="canvas-shell">
+            <div class="canvas-guide">
+              <span class="guide-character" aria-hidden="true"></span>
+            </div>
+            <canvas class="practice-canvas" width="720" height="720"></canvas>
+          </div>
+          <button class="button button-secondary arrow-button stage-arrow stage-arrow-right card-next-character" type="button" aria-label="下一个字">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M9 6 15 12l-6 6"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="card-actions writing-actions">
+        <button class="button button-secondary toggle-guide" type="button">藏范字</button>
+        <button class="button button-secondary icon-button clear-canvas" type="button" aria-label="清空字格" title="清空字格">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M3 15.5 12.75 5.75a2 2 0 0 1 2.83 0l4.67 4.67a2 2 0 0 1 0 2.83L12.5 21H7.75L3 16.25a.53.53 0 0 1 0-.75Z"></path>
+            <path d="M13 21h8"></path>
+            <path d="M14.5 7 19 11.5"></path>
+          </svg>
+        </button>
+      </div>
+    </article>
+  </template>
+
+  <script src="hanzi-writer.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
