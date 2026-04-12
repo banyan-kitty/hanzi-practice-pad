@@ -37,6 +37,7 @@ const checkDictationButton = document.getElementById("check-dictation");
 const resetDictationButton = document.getElementById("reset-dictation");
 const dictationStatusElement = document.getElementById("dictation-status");
 const dictationQuizElement = document.getElementById("dictation-quiz");
+const dictationInkCanvas = document.getElementById("dictation-ink");
 const dictationDrillElement = document.getElementById("dictation-drill");
 const dictationDrillLabelElement = document.getElementById("dictation-drill-label");
 const dictationDrillCharacterElement = document.getElementById("dictation-drill-character");
@@ -53,12 +54,14 @@ let canvasControllers = [];
 let strokeDemoController = null;
 let dictationWriter = null;
 let dictationDrillController = null;
+let dictationInkController = null;
 let dictationState = {
   target: "",
   mistakeCount: 0,
   hasStarted: false,
   isComplete: false,
   drillReps: 0,
+  remainingCharacters: [],
 };
 let currentNavigationButtons = {
   previous: null,
@@ -125,6 +128,7 @@ function getDefaultState() {
     practiceViewMode: "daily",
     weeklyPlans: {},
     dailyOverrides: {},
+    dictationStats: {},
     completions: {},
     practiceLog: {},
     awards: {},
@@ -153,6 +157,7 @@ function loadState() {
       practiceViewMode: saved.practiceViewMode === "full" ? "full" : "daily",
       weeklyPlans: typeof saved.weeklyPlans === "object" && saved.weeklyPlans ? saved.weeklyPlans : {},
       dailyOverrides: typeof saved.dailyOverrides === "object" && saved.dailyOverrides ? saved.dailyOverrides : {},
+      dictationStats: typeof saved.dictationStats === "object" && saved.dictationStats ? saved.dictationStats : {},
       completions: typeof saved.completions === "object" && saved.completions ? saved.completions : {},
       practiceLog: typeof saved.practiceLog === "object" && saved.practiceLog ? saved.practiceLog : {},
       awards: typeof saved.awards === "object" && saved.awards ? saved.awards : {},
@@ -300,6 +305,108 @@ function speakFeedback(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+function createFreehandOverlay(canvas, container) {
+  const context = canvas.getContext("2d");
+  const pointers = new Map();
+
+  function resize() {
+    const ratio = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, Math.round(rect.width * ratio));
+    const height = Math.max(1, Math.round(rect.height * ratio));
+
+    if (canvas.width !== width || canvas.height !== height) {
+      const previousCanvas = document.createElement("canvas");
+      previousCanvas.width = canvas.width;
+      previousCanvas.height = canvas.height;
+      const previousContext = previousCanvas.getContext("2d");
+      previousContext.drawImage(canvas, 0, 0);
+      canvas.width = width;
+      canvas.height = height;
+      if (previousCanvas.width > 0 && previousCanvas.height > 0) {
+        context.drawImage(previousCanvas, 0, 0, width, height);
+      }
+    }
+
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.strokeStyle = "rgba(47, 36, 27, 0.92)";
+    context.fillStyle = "rgba(47, 36, 27, 0.92)";
+  }
+
+  function strokeWidth(event) {
+    if (event.pointerType === "pen" && event.pressure) {
+      return 4 + event.pressure * 12;
+    }
+
+    return 8;
+  }
+
+  function getPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+      width: strokeWidth(event),
+    };
+  }
+
+  function start(event) {
+    if (!dictationWriter) {
+      return;
+    }
+
+    dictationState.hasStarted = true;
+    const point = getPoint(event);
+    context.beginPath();
+    context.arc(point.x, point.y, point.width / 2, 0, Math.PI * 2);
+    context.fill();
+    pointers.set(event.pointerId, point);
+  }
+
+  function move(event) {
+    if (!pointers.has(event.pointerId)) {
+      return;
+    }
+
+    const lastPoint = pointers.get(event.pointerId);
+    const point = getPoint(event);
+    context.beginPath();
+    context.lineWidth = point.width;
+    context.moveTo(lastPoint.x, lastPoint.y);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+    pointers.set(event.pointerId, point);
+  }
+
+  function end(event) {
+    pointers.delete(event.pointerId);
+  }
+
+  resize();
+  container.addEventListener("pointerdown", start);
+  container.addEventListener("pointermove", move);
+  container.addEventListener("pointerup", end);
+  container.addEventListener("pointercancel", end);
+  window.addEventListener("resize", resize);
+
+  return {
+    clear() {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    },
+    dispose() {
+      container.removeEventListener("pointerdown", start);
+      container.removeEventListener("pointermove", move);
+      container.removeEventListener("pointerup", end);
+      container.removeEventListener("pointercancel", end);
+      window.removeEventListener("resize", resize);
+    },
+  };
+}
+
 function speakCharacterPrompt(character) {
   speakFeedback(`请写 ${character}`);
 }
@@ -339,18 +446,52 @@ function getFullPoolCharactersForDate(settings, date) {
   return getPlanPoolForDate(settings, date).split("");
 }
 
-function getRandomCharacterFromPool(characters) {
-  if (characters.length === 0) {
+function getDictationStat(character) {
+  return appState.dictationStats?.[character] || { correctCount: 0, mastered: false };
+}
+
+function isCharacterMastered(character) {
+  return Boolean(getDictationStat(character).mastered);
+}
+
+function markDictationCorrect(character) {
+  const current = getDictationStat(character);
+  const nextCount = current.correctCount + 1;
+  const mastered = nextCount >= 3;
+
+  appState.dictationStats[character] = {
+    correctCount: nextCount,
+    mastered,
+  };
+  persistState();
+
+  return appState.dictationStats[character];
+}
+
+function getActiveDictationPool(settings, date) {
+  return getFullPoolCharactersForDate(settings, date).filter((character) => !isCharacterMastered(character));
+}
+
+function refillDictationQueue(settings, date) {
+  dictationState.remainingCharacters = getActiveDictationPool(settings, date);
+}
+
+function pullNextDictationCharacter(settings, date) {
+  const activePool = getActiveDictationPool(settings, date);
+  if (activePool.length === 0) {
+    dictationState.remainingCharacters = [];
     return "";
   }
 
-  if (characters.length === 1) {
-    return characters[0];
+  dictationState.remainingCharacters = dictationState.remainingCharacters.filter((character) =>
+    activePool.includes(character)
+  );
+
+  if (dictationState.remainingCharacters.length === 0) {
+    refillDictationQueue(settings, date);
   }
 
-  const candidates = characters.filter((character) => character !== dictationState.target);
-  const source = candidates.length > 0 ? candidates : characters;
-  return source[Math.floor(Math.random() * source.length)];
+  return dictationState.remainingCharacters.shift() || "";
 }
 
 function getCharactersForDate(settings, date) {
@@ -918,6 +1059,9 @@ function clearDictationWriter() {
   dictationState.mistakeCount = 0;
   dictationState.hasStarted = false;
   dictationState.isComplete = false;
+  if (dictationInkController) {
+    dictationInkController.clear();
+  }
 }
 
 function resetDictationDrill() {
@@ -1024,16 +1168,22 @@ function checkDictationResult() {
   }
 
   dictationDrillElement.classList.add("hidden");
-  updateDictationStatus(`对啦：${dictationState.target}`);
-  speakFeedback("对");
+  const stat = markDictationCorrect(dictationState.target);
+  if (stat.mastered) {
+    updateDictationStatus(`对啦：${dictationState.target}，这个字已会了。`);
+    speakFeedback("对，这个字会了");
+  } else {
+    updateDictationStatus(`对啦：${dictationState.target}。已对 ${stat.correctCount} 次。`);
+    speakFeedback("对");
+  }
 }
 
 function startDictation() {
-  const pool = getFullPoolCharactersForDate(appState.settings, getPreviewDate());
-  const target = getRandomCharacterFromPool(pool);
+  const target = pullNextDictationCharacter(appState.settings, getPreviewDate());
 
   if (!target) {
-    updateDictationStatus("字库里还没有字。");
+    const fullPool = getFullPoolCharactersForDate(appState.settings, getPreviewDate());
+    updateDictationStatus(fullPool.length > 0 ? "这套字都标记为已会了。" : "字库里还没有字。");
     return;
   }
 
@@ -1042,6 +1192,10 @@ function startDictation() {
   updateDictationStatus("听一听，写下来。");
   restartDictationQuiz();
   speakCharacterPrompt(target);
+}
+
+function resetDictationQueue() {
+  dictationState.remainingCharacters = [];
 }
 
 function createStrokeDemo(character, block, stage, container, playButton, replayButton, closeButton) {
@@ -1114,6 +1268,7 @@ function saveSettings() {
   appState.settings = readSettingsFromForm();
   previewOffset = 0;
   characterIndex = 0;
+  resetDictationQueue();
   persistState();
   render();
   showButtonFeedback(saveSettingsButton, "已保存");
@@ -1133,6 +1288,7 @@ function saveDailyOverride() {
   }
 
   characterIndex = 0;
+  resetDictationQueue();
   persistState();
   render();
   showButtonFeedback(saveDailyOverrideButton, "已更新");
@@ -1148,6 +1304,7 @@ function saveNextWeekPlan() {
     delete appState.weeklyPlans[nextWeekKey];
   }
 
+  resetDictationQueue();
   persistState();
   render();
   showButtonFeedback(saveNextWeekButton, "已保存");
@@ -1194,15 +1351,13 @@ function completeToday() {
 function initialize() {
   registerServiceWorker();
   fillSettingsForm(appState.settings);
+  dictationInkController = createFreehandOverlay(dictationInkCanvas, dictationQuizElement);
   render();
 
   saveSettingsButton.addEventListener("click", saveSettings);
   saveDailyOverrideButton.addEventListener("click", saveDailyOverride);
   saveNextWeekButton.addEventListener("click", saveNextWeekPlan);
   startDictationButton.addEventListener("click", startDictation);
-  dictationQuizElement.addEventListener("pointerdown", () => {
-    dictationState.hasStarted = true;
-  });
   repeatDictationButton.addEventListener("click", () => {
     if (dictationState.target) {
       speakCharacterPrompt(dictationState.target);
@@ -1223,12 +1378,14 @@ function initialize() {
   useDailyModeButton.addEventListener("click", () => {
     appState.practiceViewMode = "daily";
     characterIndex = 0;
+    resetDictationQueue();
     persistState();
     render();
   });
   useFullPoolModeButton.addEventListener("click", () => {
     appState.practiceViewMode = "full";
     characterIndex = 0;
+    resetDictationQueue();
     persistState();
     render();
   });
@@ -1236,6 +1393,7 @@ function initialize() {
   nextDayButton.addEventListener("click", () => {
     previewOffset += 1;
     characterIndex = 0;
+    resetDictationQueue();
     render();
   });
 
@@ -1252,6 +1410,7 @@ function initialize() {
     element.addEventListener("change", () => {
       appState.settings = readSettingsFromForm();
       characterIndex = 0;
+      resetDictationQueue();
       render();
     });
   });
