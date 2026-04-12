@@ -899,6 +899,14 @@ function createPracticeCanvas(canvas, options = {}) {
   let completed = false;
   let pendingAutoComplete = false;
 
+  function getAutoCountThreshold(strokeCount) {
+    if (typeof options.getThreshold === "function") {
+      return options.getThreshold(strokeCount);
+    }
+
+    return Math.max(2, strokeCount);
+  }
+
   function resetAttemptCounter() {
     strokeAttempts = 0;
     completed = false;
@@ -981,7 +989,7 @@ function createPracticeCanvas(canvas, options = {}) {
 
     getCharacterStrokeCount(options.character)
       .then((strokeCount) => {
-        const threshold = Math.max(2, strokeCount);
+        const threshold = getAutoCountThreshold(strokeCount);
         if (strokeAttempts >= threshold && !completed) {
           pendingAutoComplete = true;
         }
@@ -1094,6 +1102,9 @@ function startDictationDrill(character) {
     shouldAutoCount() {
       return Boolean(dictationState.target) && dictationState.drillReps < DICTATION_DRILL_REPS;
     },
+    getThreshold(strokeCount) {
+      return Math.max(2, Math.ceil(strokeCount * 0.7));
+    },
     clearAfterComplete: true,
     onAutoComplete() {
       dictationState.drillReps += 1;
@@ -1118,11 +1129,11 @@ function restartDictationQuiz() {
     padding: 16,
     showCharacter: false,
     showOutline: false,
-    strokeColor: "#8f4632",
+    strokeColor: "rgba(120, 106, 96, 0)",
     drawingColor: "#2f241b",
-    highlightColor: "#bb5a3c",
+    highlightColor: "rgba(120, 106, 96, 0)",
     leniency: 1.1,
-    showHintAfterMisses: 1,
+    showHintAfterMisses: 999,
     charDataLoader: (char, onLoad, onError) => {
       loadCharacterData(char).then(onLoad).catch(onError);
     },
