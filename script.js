@@ -6,10 +6,15 @@ const REQUIRED_PRACTICE_REPS = 3;
 const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 const characterPoolInput = document.getElementById("character-pool");
+const useDailyModeButton = document.getElementById("use-daily-mode");
+const useFullPoolModeButton = document.getElementById("use-full-pool-mode");
+const dailyOverrideInput = document.getElementById("daily-override");
+const dailyOverrideLabel = document.getElementById("daily-override-label");
 const dailyCountSelect = document.getElementById("daily-count");
 const startDateInput = document.getElementById("start-date");
 const weeklyPoolInput = document.getElementById("weekly-pool");
 const saveSettingsButton = document.getElementById("save-settings");
+const saveDailyOverrideButton = document.getElementById("save-daily-override");
 const saveNextWeekButton = document.getElementById("save-next-week");
 const nextDayButton = document.getElementById("next-day");
 const resetTodayButton = document.getElementById("reset-today");
@@ -26,14 +31,32 @@ const practiceGridElement = document.getElementById("practice-grid");
 const practiceCardTemplate = document.getElementById("practice-card-template");
 const awardBurstElement = document.getElementById("award-burst");
 const closeAwardBurstButton = document.getElementById("close-award-burst");
+const startDictationButton = document.getElementById("start-dictation");
+const repeatDictationButton = document.getElementById("repeat-dictation");
+const resetDictationButton = document.getElementById("reset-dictation");
+const dictationStatusElement = document.getElementById("dictation-status");
+const dictationQuizElement = document.getElementById("dictation-quiz");
+const dictationDrillElement = document.getElementById("dictation-drill");
+const dictationDrillLabelElement = document.getElementById("dictation-drill-label");
+const dictationDrillCharacterElement = document.getElementById("dictation-drill-character");
+const dictationDrillCanvas = document.getElementById("dictation-drill-canvas");
+const dictationDrillClearButton = document.getElementById("dictation-drill-clear");
 
 const STREAK_AWARD_ID = "streak7";
+const DICTATION_DRILL_REPS = 5;
 
 let previewOffset = 0;
 let characterIndex = 0;
 let appState = loadState();
 let canvasControllers = [];
 let strokeDemoController = null;
+let dictationWriter = null;
+let dictationDrillController = null;
+let dictationState = {
+  target: "",
+  failed: false,
+  drillReps: 0,
+};
 let currentNavigationButtons = {
   previous: null,
   next: null,
@@ -96,7 +119,9 @@ function getDefaultState() {
       dailyCount: DEFAULT_DAILY_COUNT,
       startDate: getDateInputValue(getToday()),
     },
+    practiceViewMode: "daily",
     weeklyPlans: {},
+    dailyOverrides: {},
     completions: {},
     practiceLog: {},
     awards: {},
@@ -122,7 +147,9 @@ function loadState() {
           ? saved.settings.startDate
           : fallback.settings.startDate,
       },
+      practiceViewMode: saved.practiceViewMode === "full" ? "full" : "daily",
       weeklyPlans: typeof saved.weeklyPlans === "object" && saved.weeklyPlans ? saved.weeklyPlans : {},
+      dailyOverrides: typeof saved.dailyOverrides === "object" && saved.dailyOverrides ? saved.dailyOverrides : {},
       completions: typeof saved.completions === "object" && saved.completions ? saved.completions : {},
       practiceLog: typeof saved.practiceLog === "object" && saved.practiceLog ? saved.practiceLog : {},
       awards: typeof saved.awards === "object" && saved.awards ? saved.awards : {},
@@ -270,6 +297,10 @@ function speakFeedback(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+function speakCharacterPrompt(character) {
+  speakFeedback(`请写 ${character}`);
+}
+
 function renderVoiceToggle() {
   voiceToggleButton.classList.toggle("off", !appState.voiceEnabled);
   voiceToggleButton.setAttribute("aria-label", appState.voiceEnabled ? "关声音" : "开声音");
@@ -292,7 +323,39 @@ function getPlanPoolForDate(settings, date) {
   return normalizeCharacters(appState.weeklyPlans[weekKey]) || settings.pool;
 }
 
+function getOverrideCharactersForDate(date, count) {
+  const override = normalizeCharacters(appState.dailyOverrides?.[getCompletionKey(date)]);
+  if (!override) {
+    return [];
+  }
+
+  return override.split("").slice(0, count);
+}
+
+function getFullPoolCharactersForDate(settings, date) {
+  return getPlanPoolForDate(settings, date).split("");
+}
+
+function getRandomCharacterFromPool(characters) {
+  if (characters.length === 0) {
+    return "";
+  }
+
+  if (characters.length === 1) {
+    return characters[0];
+  }
+
+  const candidates = characters.filter((character) => character !== dictationState.target);
+  const source = candidates.length > 0 ? candidates : characters;
+  return source[Math.floor(Math.random() * source.length)];
+}
+
 function getCharactersForDate(settings, date) {
+  const overrideCharacters = getOverrideCharactersForDate(date, settings.dailyCount);
+  if (overrideCharacters.length > 0) {
+    return overrideCharacters;
+  }
+
   const pool = getPlanPoolForDate(settings, date).split("");
   const count = Math.min(settings.dailyCount, pool.length);
   const dayIndex = getDayDifference(settings.startDate, date);
@@ -304,6 +367,19 @@ function getCharactersForDate(settings, date) {
   const startIndex = ((dayIndex * count) % pool.length + pool.length) % pool.length;
 
   return Array.from({ length: count }, (_, index) => pool[(startIndex + index) % pool.length]);
+}
+
+function getPracticeCharactersForDate(settings, date) {
+  if (appState.practiceViewMode === "full") {
+    return getFullPoolCharactersForDate(settings, date);
+  }
+
+  return getCharactersForDate(settings, date);
+}
+
+function renderPracticeModeButtons() {
+  useDailyModeButton.classList.toggle("active-mode", appState.practiceViewMode === "daily");
+  useFullPoolModeButton.classList.toggle("active-mode", appState.practiceViewMode === "full");
 }
 
 function renderTodaySummary(characters) {
@@ -601,6 +677,15 @@ function fillWeeklyPlanner() {
   weeklyPoolInput.value = appState.weeklyPlans[nextWeekKey] || "";
 }
 
+function renderDailyOverrideEditor() {
+  const date = getPreviewDate();
+  const dateKey = getCompletionKey(date);
+  const labelPrefix = previewOffset === 0 ? "今天练这几个字" : "这一天练这几个字";
+  dailyOverrideLabel.textContent = labelPrefix;
+  dailyOverrideInput.value = appState.dailyOverrides?.[dateKey] || "";
+  dailyOverrideInput.placeholder = appState.settings.dailyCount === 2 ? "例如：人山" : "例如：人山水";
+}
+
 function updateCompleteButton(date) {
   const isToday = getCompletionKey(date) === getCompletionKey(getToday());
   const completed = isDateCompleted(getToday());
@@ -614,9 +699,10 @@ function updateCompleteButton(date) {
 function render() {
   const settings = appState.settings;
   const date = getPreviewDate();
-  const characters = getCharactersForDate(settings, date);
+  const dailyCharacters = getCharactersForDate(settings, date);
+  const practiceCharacters = getPracticeCharactersForDate(settings, date);
 
-  characterIndex = Math.max(0, Math.min(characterIndex, Math.max(0, characters.length - 1)));
+  characterIndex = Math.max(0, Math.min(characterIndex, Math.max(0, practiceCharacters.length - 1)));
 
   todayDateElement.textContent = `今日练习 · ${formatDisplayDate(date)}`;
   streakCountElement.textContent = `${calculateStreak()} 天`;
@@ -625,13 +711,15 @@ function render() {
   renderVoiceToggle();
   renderAwards();
   showAwardBurstIfNeeded();
+  renderPracticeModeButtons();
   fillWeeklyPlanner();
-  renderTodaySummary(characters);
-  renderPracticeCards(characters);
-  updateCharacterNavigation(characters);
+  renderDailyOverrideEditor();
+  renderTodaySummary(dailyCharacters);
+  renderPracticeCards(practiceCharacters);
+  updateCharacterNavigation(practiceCharacters);
   renderWeekTracker(settings, date);
   updateCompleteButton(date);
-  prefetchCharacterData(characters);
+  prefetchCharacterData(practiceCharacters);
   prefetchCharacterData(getAllPlannedCharacters(settings));
 }
 
@@ -678,8 +766,11 @@ function createPracticeCanvas(canvas, options = {}) {
   }
 
   function finishAutoComplete() {
-    const isToday = getCompletionKey(options.date || getToday()) === getCompletionKey(getToday());
-    if (!isToday || completed || !pendingAutoComplete) {
+    const allowAutoCount = typeof options.shouldAutoCount === "function"
+      ? options.shouldAutoCount()
+      : getCompletionKey(options.date || getToday()) === getCompletionKey(getToday());
+
+    if (!allowAutoCount || completed || !pendingAutoComplete) {
       return;
     }
 
@@ -689,6 +780,9 @@ function createPracticeCanvas(canvas, options = {}) {
     const repetitions = getPracticeCount(options.date, options.index);
 
     window.setTimeout(() => {
+      if (options.clearAfterComplete) {
+        clear();
+      }
       if (repetitions < REQUIRED_PRACTICE_REPS) {
         speakFeedback("真棒，再写一遍");
       } else if (repetitions === REQUIRED_PRACTICE_REPS && typeof options.isGuideHidden === "function" && !options.isGuideHidden()) {
@@ -733,8 +827,11 @@ function createPracticeCanvas(canvas, options = {}) {
     context.fill();
     pointers.set(event.pointerId, point);
 
-    const isToday = getCompletionKey(options.date || getToday()) === getCompletionKey(getToday());
-    if (!isToday || completed) {
+    const allowAutoCount = typeof options.shouldAutoCount === "function"
+      ? options.shouldAutoCount()
+      : getCompletionKey(options.date || getToday()) === getCompletionKey(getToday());
+
+    if (!allowAutoCount || completed) {
       return;
     }
 
@@ -803,6 +900,131 @@ function createPracticeCanvas(canvas, options = {}) {
       window.removeEventListener("resize", handleResize);
     },
   };
+}
+
+function updateDictationStatus(text) {
+  dictationStatusElement.textContent = text;
+}
+
+function clearDictationWriter() {
+  if (dictationWriter) {
+    dictationWriter.cancelQuiz();
+    dictationWriter = null;
+  }
+  dictationQuizElement.innerHTML = "";
+}
+
+function resetDictationDrill() {
+  dictationState.drillReps = 0;
+  dictationDrillElement.classList.add("hidden");
+  dictationDrillCharacterElement.textContent = "";
+  dictationDrillLabelElement.textContent = "";
+  if (dictationDrillController) {
+    dictationDrillController.dispose();
+    dictationDrillController = null;
+  }
+}
+
+function renderDictationDrillProgress() {
+  dictationDrillLabelElement.textContent = `写错了。${dictationState.target} 再练 ${DICTATION_DRILL_REPS} 遍：${dictationState.drillReps}/${DICTATION_DRILL_REPS}`;
+}
+
+function startDictationDrill(character) {
+  dictationState.target = character;
+  dictationState.drillReps = 0;
+  dictationDrillCharacterElement.textContent = character;
+  renderDictationDrillProgress();
+  dictationDrillElement.classList.remove("hidden");
+  if (dictationDrillController) {
+    dictationDrillController.dispose();
+  }
+
+  dictationDrillController = createPracticeCanvas(dictationDrillCanvas, {
+    character,
+    shouldAutoCount() {
+      return Boolean(dictationState.target) && dictationState.drillReps < DICTATION_DRILL_REPS;
+    },
+    clearAfterComplete: true,
+    onAutoComplete() {
+      dictationState.drillReps += 1;
+      renderDictationDrillProgress();
+      if (dictationState.drillReps >= DICTATION_DRILL_REPS) {
+        speakFeedback("五遍练完啦");
+      }
+    },
+  });
+  speakFeedback("写错了，再练五遍");
+}
+
+function restartDictationQuiz() {
+  if (!dictationState.target || typeof window.HanziWriter === "undefined") {
+    return;
+  }
+
+  clearDictationWriter();
+  dictationState.failed = false;
+  dictationWriter = window.HanziWriter.create(dictationQuizElement, dictationState.target, {
+    width: 320,
+    height: 320,
+    padding: 16,
+    showCharacter: false,
+    showOutline: false,
+    strokeColor: "#8f4632",
+    drawingColor: "#2f241b",
+    highlightColor: "#bb5a3c",
+    leniency: 1.1,
+    showHintAfterMisses: 1,
+    charDataLoader: (char, onLoad, onError) => {
+      loadCharacterData(char).then(onLoad).catch(onError);
+    },
+  });
+
+  dictationWriter.quiz({
+    leniency: 1.1,
+    showHintAfterMisses: 1,
+    onMistake() {
+      if (dictationState.failed) {
+        return;
+      }
+
+      dictationState.failed = true;
+      dictationWriter.cancelQuiz();
+      updateDictationStatus(`这个字还要再练练：${dictationState.target}`);
+      startDictationDrill(dictationState.target);
+    },
+    onComplete(summaryData = {}) {
+      if (dictationState.failed) {
+        return;
+      }
+
+      if ((summaryData.totalMistakes || 0) > 0) {
+        updateDictationStatus(`这个字还要再练练：${dictationState.target}`);
+        startDictationDrill(dictationState.target);
+        return;
+      }
+
+      dictationDrillElement.classList.add("hidden");
+      updateDictationStatus(`对啦：${dictationState.target}`);
+      speakFeedback("对");
+    },
+  });
+}
+
+function startDictation() {
+  const pool = getFullPoolCharactersForDate(appState.settings, getPreviewDate());
+  const target = getRandomCharacterFromPool(pool);
+
+  if (!target) {
+    updateDictationStatus("字库里还没有字。");
+    return;
+  }
+
+  dictationState.target = target;
+  dictationState.failed = false;
+  resetDictationDrill();
+  updateDictationStatus("听一听，写下来。");
+  restartDictationQuiz();
+  speakCharacterPrompt(target);
 }
 
 function createStrokeDemo(character, block, stage, container, playButton, replayButton, closeButton) {
@@ -880,6 +1102,25 @@ function saveSettings() {
   showButtonFeedback(saveSettingsButton, "已保存");
 }
 
+function saveDailyOverride() {
+  const date = getPreviewDate();
+  const dateKey = getCompletionKey(date);
+  const count = appState.settings.dailyCount;
+  const normalized = normalizeCharacters(dailyOverrideInput.value);
+  const trimmed = normalized.slice(0, count);
+
+  if (trimmed) {
+    appState.dailyOverrides[dateKey] = trimmed;
+  } else {
+    delete appState.dailyOverrides[dateKey];
+  }
+
+  characterIndex = 0;
+  persistState();
+  render();
+  showButtonFeedback(saveDailyOverrideButton, "已更新");
+}
+
 function saveNextWeekPlan() {
   const normalized = normalizeCharacters(weeklyPoolInput.value);
   const nextWeekKey = getWeekKey(getNextWeekStart(getToday()));
@@ -939,7 +1180,37 @@ function initialize() {
   render();
 
   saveSettingsButton.addEventListener("click", saveSettings);
+  saveDailyOverrideButton.addEventListener("click", saveDailyOverride);
   saveNextWeekButton.addEventListener("click", saveNextWeekPlan);
+  startDictationButton.addEventListener("click", startDictation);
+  repeatDictationButton.addEventListener("click", () => {
+    if (dictationState.target) {
+      speakCharacterPrompt(dictationState.target);
+    }
+  });
+  resetDictationButton.addEventListener("click", () => {
+    if (dictationState.target) {
+      updateDictationStatus("重写一次。");
+      restartDictationQuiz();
+    }
+  });
+  dictationDrillClearButton.addEventListener("click", () => {
+    if (dictationDrillController) {
+      dictationDrillController.clear();
+    }
+  });
+  useDailyModeButton.addEventListener("click", () => {
+    appState.practiceViewMode = "daily";
+    characterIndex = 0;
+    persistState();
+    render();
+  });
+  useFullPoolModeButton.addEventListener("click", () => {
+    appState.practiceViewMode = "full";
+    characterIndex = 0;
+    persistState();
+    render();
+  });
 
   nextDayButton.addEventListener("click", () => {
     previewOffset += 1;

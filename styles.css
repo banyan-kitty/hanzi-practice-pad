@@ -453,6 +453,31 @@ textarea {
   font-weight: 600;
 }
 
+.practice-mode-field {
+  margin-top: 0.95rem;
+}
+
+.mode-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.mode-button {
+  padding-inline: 1rem;
+}
+
+.mode-button.active-mode {
+  background: var(--accent);
+  color: #fffaf2;
+  box-shadow: 0 10px 20px rgba(132, 53, 33, 0.16);
+}
+
+.mode-button.active-mode:hover,
+.mode-button.active-mode:focus-visible {
+  background: var(--accent-deep);
+}
+
 .helper-text {
   margin: 0.75rem 0 0;
   color: var(--muted);
@@ -656,6 +681,10 @@ textarea {
   display: none;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .clear-canvas {
   color: #b56a52;
 }
@@ -668,6 +697,68 @@ textarea {
 .practice-stage {
   display: grid;
   justify-content: center;
+}
+
+.dictation-panel {
+  margin-top: 1rem;
+  padding: 0.95rem;
+  border-radius: 26px;
+  background: rgba(255, 252, 247, 0.92);
+  border: 1px solid rgba(84, 61, 44, 0.08);
+}
+
+.dictation-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: start;
+}
+
+.dictation-actions {
+  margin-top: 0;
+  justify-content: flex-end;
+}
+
+.dictation-quiz-shell,
+.dictation-drill-shell {
+  position: relative;
+  margin-top: 0.7rem;
+  width: min(100%, 22rem);
+  aspect-ratio: 1 / 1;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(132, 53, 33, 0.14);
+  background:
+    linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(187, 90, 60, 0.18) calc(50% - 0.5px), rgba(187, 90, 60, 0.18) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(180deg, transparent calc(50% - 0.5px), rgba(187, 90, 60, 0.18) calc(50% - 0.5px), rgba(187, 90, 60, 0.18) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(135deg, transparent calc(50% - 0.5px), rgba(187, 90, 60, 0.12) calc(50% - 0.5px), rgba(187, 90, 60, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(187, 90, 60, 0.12) calc(50% - 0.5px), rgba(187, 90, 60, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(180deg, rgba(255, 252, 247, 0.96), rgba(252, 244, 234, 0.96));
+}
+
+.dictation-quiz {
+  width: 100%;
+  height: 100%;
+}
+
+.dictation-drill {
+  margin-top: 0.8rem;
+}
+
+.dictation-drill-guide,
+#dictation-drill-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.dictation-drill-guide {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dictation-drill-actions {
+  margin-top: 0.7rem;
 }
 
 .practice-grid {
@@ -863,6 +954,14 @@ textarea {
 
   .practice-stage {
     justify-content: center;
+  }
+
+  .dictation-header {
+    flex-direction: column;
+  }
+
+  .dictation-actions {
+    justify-content: flex-start;
   }
 
   .canvas-stage {

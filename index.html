@@ -46,6 +46,34 @@
         <div class="practice-stage">
           <div id="practice-grid" class="practice-grid" aria-live="polite"></div>
         </div>
+
+        <section class="dictation-panel">
+          <div class="dictation-header">
+            <p class="panel-label">听写</p>
+            <div class="button-row dictation-actions">
+              <button id="start-dictation" class="button" type="button">出一个字</button>
+              <button id="repeat-dictation" class="button button-secondary" type="button">再听一次</button>
+              <button id="reset-dictation" class="button button-secondary" type="button">重写</button>
+            </div>
+          </div>
+          <p id="dictation-status" class="helper-text">点“出一个字”开始听写。</p>
+          <div class="dictation-quiz-shell">
+            <div id="dictation-quiz" class="dictation-quiz"></div>
+          </div>
+
+          <div id="dictation-drill" class="dictation-drill hidden">
+            <p id="dictation-drill-label" class="helper-text"></p>
+            <div class="dictation-drill-shell">
+              <div class="dictation-drill-guide">
+                <span id="dictation-drill-character" class="guide-character" aria-hidden="true"></span>
+              </div>
+              <canvas id="dictation-drill-canvas" class="practice-canvas" width="720" height="720"></canvas>
+            </div>
+            <div class="button-row dictation-drill-actions">
+              <button id="dictation-drill-clear" class="button button-secondary" type="button">清空</button>
+            </div>
+          </div>
+        </section>
       </section>
 
       <aside class="control-panel">
@@ -60,6 +88,24 @@
               rows="6"
               placeholder="例如：春夏秋冬天地人山水日月"
             ></textarea>
+          </label>
+
+          <div class="field practice-mode-field">
+            <span>练习范围</span>
+            <div class="mode-toggle" role="group" aria-label="练习范围">
+              <button id="use-daily-mode" class="button button-secondary mode-button" type="button">今日3字</button>
+              <button id="use-full-pool-mode" class="button button-secondary mode-button" type="button">整套字库</button>
+            </div>
+          </div>
+
+          <label class="field" for="daily-override">
+            <span id="daily-override-label">今天练这几个字</span>
+            <input
+              id="daily-override"
+              type="text"
+              inputmode="text"
+              placeholder="例如：人山水"
+            >
           </label>
 
           <label class="field" for="daily-count">
@@ -77,6 +123,7 @@
 
           <div class="button-row">
             <button id="save-settings" class="button" type="button">保存设置</button>
+            <button id="save-daily-override" class="button button-secondary" type="button">更新这天</button>
             <button id="next-day" class="button button-secondary" type="button">预览下一天</button>
           </div>
         </section>
