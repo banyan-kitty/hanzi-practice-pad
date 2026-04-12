@@ -33,6 +33,7 @@ const awardBurstElement = document.getElementById("award-burst");
 const closeAwardBurstButton = document.getElementById("close-award-burst");
 const startDictationButton = document.getElementById("start-dictation");
 const repeatDictationButton = document.getElementById("repeat-dictation");
+const checkDictationButton = document.getElementById("check-dictation");
 const resetDictationButton = document.getElementById("reset-dictation");
 const dictationStatusElement = document.getElementById("dictation-status");
 const dictationQuizElement = document.getElementById("dictation-quiz");
@@ -54,7 +55,9 @@ let dictationWriter = null;
 let dictationDrillController = null;
 let dictationState = {
   target: "",
-  failed: false,
+  mistakeCount: 0,
+  hasStarted: false,
+  isComplete: false,
   drillReps: 0,
 };
 let currentNavigationButtons = {
@@ -912,6 +915,9 @@ function clearDictationWriter() {
     dictationWriter = null;
   }
   dictationQuizElement.innerHTML = "";
+  dictationState.mistakeCount = 0;
+  dictationState.hasStarted = false;
+  dictationState.isComplete = false;
 }
 
 function resetDictationDrill() {
@@ -962,7 +968,6 @@ function restartDictationQuiz() {
   }
 
   clearDictationWriter();
-  dictationState.failed = false;
   dictationWriter = window.HanziWriter.create(dictationQuizElement, dictationState.target, {
     width: 320,
     height: 320,
@@ -983,31 +988,44 @@ function restartDictationQuiz() {
     leniency: 1.1,
     showHintAfterMisses: 1,
     onMistake() {
-      if (dictationState.failed) {
-        return;
-      }
-
-      dictationState.failed = true;
-      dictationWriter.cancelQuiz();
-      updateDictationStatus(`这个字还要再练练：${dictationState.target}`);
-      startDictationDrill(dictationState.target);
+      dictationState.mistakeCount += 1;
     },
     onComplete(summaryData = {}) {
-      if (dictationState.failed) {
-        return;
-      }
-
-      if ((summaryData.totalMistakes || 0) > 0) {
-        updateDictationStatus(`这个字还要再练练：${dictationState.target}`);
-        startDictationDrill(dictationState.target);
-        return;
-      }
-
-      dictationDrillElement.classList.add("hidden");
-      updateDictationStatus(`对啦：${dictationState.target}`);
-      speakFeedback("对");
+      dictationState.isComplete = true;
+      dictationState.mistakeCount = summaryData.totalMistakes || dictationState.mistakeCount;
+      updateDictationStatus("写完了，点检查。");
     },
   });
+}
+
+function checkDictationResult() {
+  if (!dictationState.target) {
+    updateDictationStatus("先出一个字。");
+    return;
+  }
+
+  if (!dictationState.hasStarted) {
+    updateDictationStatus("先写一写。");
+    return;
+  }
+
+  if (!dictationState.isComplete) {
+    updateDictationStatus("先写完，再点检查。");
+    return;
+  }
+
+  if (dictationState.mistakeCount > 0) {
+    updateDictationStatus(`这个字还要再练练：${dictationState.target}`);
+    if (dictationWriter) {
+      dictationWriter.cancelQuiz();
+    }
+    startDictationDrill(dictationState.target);
+    return;
+  }
+
+  dictationDrillElement.classList.add("hidden");
+  updateDictationStatus(`对啦：${dictationState.target}`);
+  speakFeedback("对");
 }
 
 function startDictation() {
@@ -1020,7 +1038,6 @@ function startDictation() {
   }
 
   dictationState.target = target;
-  dictationState.failed = false;
   resetDictationDrill();
   updateDictationStatus("听一听，写下来。");
   restartDictationQuiz();
@@ -1183,11 +1200,15 @@ function initialize() {
   saveDailyOverrideButton.addEventListener("click", saveDailyOverride);
   saveNextWeekButton.addEventListener("click", saveNextWeekPlan);
   startDictationButton.addEventListener("click", startDictation);
+  dictationQuizElement.addEventListener("pointerdown", () => {
+    dictationState.hasStarted = true;
+  });
   repeatDictationButton.addEventListener("click", () => {
     if (dictationState.target) {
       speakCharacterPrompt(dictationState.target);
     }
   });
+  checkDictationButton.addEventListener("click", checkDictationResult);
   resetDictationButton.addEventListener("click", () => {
     if (dictationState.target) {
       updateDictationStatus("重写一次。");
